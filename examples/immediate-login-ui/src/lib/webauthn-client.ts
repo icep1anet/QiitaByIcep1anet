@@ -184,7 +184,7 @@ export async function signInWithImmediateUi(): Promise<SignInResult> {
 		};
 		const credential = await navigator.credentials.get(options);
 
-		// ユーザーが選んだのがパスキーかパスワードかで、検証先が変わる
+		// 認証方法がパスキーかパスワードかで、検証先が変わる
 		if (credential instanceof PublicKeyCredential) {
 			return await verifyPasskeyLogin(challengeId, credential);
 		}

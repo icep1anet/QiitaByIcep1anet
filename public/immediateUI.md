@@ -16,11 +16,11 @@ ignorePublish: true
 
 この記事は [ドワンゴ Advent Calendar 2026](https://qiita.com/advent-calendar/2026/dwango) 13 日目の記事です。
 
-# はじめに
-
 icep1anetです。ドワンゴ1年目でエンジニアをやってます。
 
 アドベントカレンダー初参加なので温かい目で見てください。
+
+# はじめに
 
 皆さん、最近ウェブサイトを使っていてログインが面倒だな～と思ったことはありませんか？
 
@@ -54,8 +54,7 @@ Immediate UI modeはログインページへ遷移する前にログインする
 - パスキーは任意で、ログイン後にマイページから追加する
 - カートは誰でも使える
 - お気に入りと購入手続きにはログインが必要
-
-商品は8件の固定データで、カートとお気に入りはlocalStorageに保存しています。決済は実際には行われません。
+- 商品データとかはモックデータ
 
 ## 技術スタック
 
@@ -63,11 +62,13 @@ Immediate UI modeはログインページへ遷移する前にログインする
 |---|---|
 | フレームワーク | Next.js(App Router) |
 | UI | shadcn/ui、Tailwind CSS |
-| 認証 | Supabase Auth(メールアドレスとパスワード、パスキー) |
+| 認証 | Supabase Auth |
 | セッション | @supabase/ssr(Cookie) |
 | ツールのバージョン管理 | mise(Node.jsとpnpm) |
 
 最近流行の(?)supabaseを使ってみることにしました。
+
+Immediate UI Mode自体はパスワード認証だけでも使用できますが最近はセキュリティにうるさいのでパスキーを導入することにしました。
 
 supabaseはexperimentalながら[パスキーに対応](https://supabase.com/docs/guides/auth/passkeys?queryGroups=language&language=js)しているため、認証回りはすべてSupabase Authに任せています。
 
@@ -101,7 +102,7 @@ const { data, error } = await supabaseBrowser().auth.signUp({ email, password })
 ログインページにはログイン方法を2つ用意しました。
 
 1. メールアドレスとパスワードのフォーム
-2. 「パスキーでログイン」ボタン。通常のWebAuthnの呼び出しで、QRコードやセキュリティキーも選べる
+2. パスキーでログイン
 
 ![dopa-signin.png](https://qiita-image-store.s3.ap-northeast-1.amazonaws.com/0/3296286/df8487fe-3a7a-4e51-a767-22b23bb9ae90.png)
 
@@ -142,8 +143,6 @@ const { error } = await supabaseBrowser().auth.registerPasskey();
 
 # Immediate UI modeを組み込む
 
-## Immediate UI modeとは
-
 `navigator.credentials.get()` に `uiMode: 'immediate'` を渡すと、ブラウザは次のどちらかをすぐに行います。
 
 - この端末にパスキーか保存済みパスワードがあれば、アカウント選択のダイアログを出す
@@ -162,26 +161,13 @@ const credential = await navigator.credentials.get({
 
 Dopa Storeに組み込むと、未ログインの状態で出るダイアログはこうなります。
 
-<!-- TODO: public/assets/Screenshot 2026-12-12 044040.png をQiitaにアップロードして貼る -->
+<!-- TODO -->
 
 ### 通常の呼び出しとの違い
 
 `uiMode` を付けない通常の呼び出しでは、端末にパスキーがないとき、ブラウザは別の端末のパスキーを使うためのQRコードやセキュリティキーの案内を出します。パスキーを持っていない人にとっては閉じるしかない画面です。
 
 Immediate UI modeはこの画面を出さずに失敗します。そのためサイト側は「失敗したら今までどおりログインページへ進める」と書くだけで済みます。
-
-### Conditional UIとの違い
-
-ログインページに置いたConditional UIとは、呼び出すきっかけが違います。
-
-| | Conditional UI | Immediate UI mode |
-|---|---|---|
-| きっかけ | 入力欄にフォーカスしたとき | ボタンやリンクを押したとき |
-| 置く場所 | ログインページのフォーム | ログインページへ遷移する前のボタン |
-| 指定 | `mediation: 'conditional'` | `uiMode: 'immediate'` |
-| 認証情報がないとき | 候補が出ないだけ | すぐに `NotAllowedError` |
-
-2つは置く場所が違うので併用できます。
 
 ### パスキーでもパスワードでも使える
 
@@ -205,34 +191,9 @@ Dopa Storeで試すと次のようになりました。
 
 <!-- TODO: パスワードだけ保存した状態で試したときの体験(本人確認を求められたか、パスキーと見分けがついたか)を書き足す -->
 
-### 対応状況
-
-2026年12月時点で対応しているのは、ChromeやEdgeなどのChromium系ブラウザだけです。SafariとFirefoxは対応していません。
-
-W3Cの仕様への追加もまだ議論中です。Chromeの出荷時の文書(Intent to Ship)はWebKitの立場を "Negative" と記載しています。[仕様のissue](https://github.com/w3c/webauthn/issues/2228)では、認証情報がないとすぐ失敗する設計だと、サイトが「この人はパスキーを持っていない」と知れてしまうというプライバシー上の指摘が出ています。Chrome側は、ダイアログが出たかどうかは別の方法でも検出できると反論しており、合意には至っていません。
-
-そのため、今後APIの形が変わる可能性はあります。それでも、後述の機能検出を通してから呼べば、未対応のブラウザでは今までどおりの動きになります。
-
-## Googleが推奨する使い方
-
-Googleの[UXガイド](https://developer.chrome.com/docs/identity/ux-quick-signins)によるとImmediate UI Modeの使い方として、例を4つ挙げています。
-
-1. ヘッダーの「ログイン」リンク
-2. ECサイトの「購入手続きへ」ボタン
-3. お気に入りやブックマークなどの小さな操作
-4. 記事の「続きを読む」(ペイウォール)
-
-どれも、成功すればページを遷移せずに操作を続けられ、失敗すれば今までどおりログインページへ進みます。
-
-同ガイドは避ける使い方も2つ挙げています。
-
-1つ目はログインページの中の「ログイン」ボタンです。ログインページに来るのは、この端末に認証情報がない人か、スマートフォンなど別の端末のパスキーを使いたい人です。Immediate UI modeはQRコードもセキュリティキーの案内も出さないので、こうした人がボタンを押しても何も起きません。
-
-2つ目はパスワード変更の前などに行う再認証です。再認証では `allowCredentials` で本人のパスキーに絞りますが、Immediate UI modeは `allowCredentials` を指定できません。指定しないと、ログイン中とは別のアカウントを選べてしまいます。
-
 ## 組み込む場所
 
-今回は4つの例のうち1から3を実装しました。
+今回は3か所に実装しました。
 
 | 操作 | 成功したとき | 認証情報がないとき |
 |---|---|---|
@@ -280,10 +241,6 @@ export async function isImmediateUiSupported(): Promise<boolean> {
   }
 }
 ```
-
-:::note alert
-この確認は省略できません。未対応のブラウザは `uiMode` を無視して通常の呼び出しとして処理するので、パスキーを持っていない人に認証用QRコードの画面が出てしまいます。
-:::
 
 ## チャレンジを受け取る
 
@@ -475,27 +432,52 @@ export async function offerToSavePassword(email: string, password: string): Prom
 
 `PasswordCredential` はChromium系のブラウザにしかないので、存在を確認してから呼んでいます。
 
-## 制約
+## 実際にやってみた
 
-[実装ガイド](https://developer.chrome.com/docs/identity/immediate-ui-mode)に書かれている制約をまとめます。
 
-| 制約 | 内容 |
-|---|---|
-| ユーザー操作が必要 | クリックなどのイベントの中で呼ぶ |
-| `allowCredentials` は使えない | 空でないリストを渡すと `NotAllowedError` |
-| `signal` は使えない | プログラムからダイアログを閉じられない |
-| シークレットウィンドウ | 認証情報があっても常に `NotAllowedError` |
-| 失敗の理由は区別できない | 「認証情報がない」と「ユーザーが閉じた」が同じエラーになる |
+## 注意点
 
-下の3つは、サイトがユーザーの認証情報の有無を探れないようにするための制約です。
+### 対応状況
 
-開発中はシークレットウィンドウの制約に注意が要ります。シークレットウィンドウではパスキーを登録してあってもダイアログが出ないので、通常のウィンドウで確認してください。
+実はこの機能、まだWebの標準にはなっていません。W3C(Web技術の標準化団体)で話し合っている途中で、2026年12月時点で対応しているのは、ChromeやEdgeなどのChromium系ブラウザだけです。
 
-<!-- TODO: 上の制約のうち、自分で実際に踏んだものがあれば体験として書き足す -->
+特に反対しているのはAppleで、Immediate UI modeは、パスキーがなければすぐに失敗します。裏を返すと、サイト側は失敗したかどうかを見るだけで「この人はパスキーを持っていない」と分かってしまいます。Appleはこれを[プライバシーの問題だと指摘](https://github.com/w3c/webauthn/issues/2228)しています。
+
+Appleも「ログインを楽にする」という目的には賛成していて、別の形のAPIを推しています。話し合いはまだ続いているので、SafariやFirefoxで使えるようになるかは分かりません。
+
+### Googleが推奨する使い方
+
+Googleの[UXガイド](https://developer.chrome.com/docs/identity/ux-quick-signins)によるとImmediate UI Modeの使い方として、例を4つ挙げています。
+
+1. ヘッダーの「ログイン」リンク
+2. ECサイトの「購入手続きへ」ボタン
+3. お気に入りやブックマークなどの小さな操作
+4. 記事の「続きを読む」(ペイウォール)
+
+どれも、成功すればページ遷移なしに操作を続けられるためユーザ体験の向上につながります。
+
+同ガイドは避ける使い方も2つ挙げています。
+
+1つ目は**ログインページ**の中の「ログイン」ボタンです。ログインページに来るのは、この端末に認証情報がない人か、スマートフォンなど別の端末のパスキーを使いたい人です。Immediate UI modeはQRコードもセキュリティキーの案内も出さないので、こうした人がボタンを押しても何も起きません。
+
+2つ目はパスワード変更の前などに行う再認証です。再認証では `allowCredentials` で本人のパスキーに絞りますが、Immediate UI modeは `allowCredentials` を指定できません。指定しないと、ログイン中とは別のアカウントを選べてしまいます。
+
+### 既存のConditional UIとの違い
+
+ログインページに置いたConditional UIとは、呼び出すきっかけが違います。
+
+| | Conditional UI | Immediate UI mode |
+|---|---|---|
+| きっかけ | 入力欄にフォーカスしたとき | ボタンやリンクを押したとき |
+| 置く場所 | ログインページのフォーム | ログインページへ遷移する前のボタン |
+| 指定 | `mediation: 'conditional'` | `uiMode: 'immediate'` |
+| 認証情報がないとき | 候補が出ないだけ | すぐに `NotAllowedError` |
+
+ただし、2つは使用する場所が違うので併用できます。
 
 # おわりに
 
-chromeしか対応してないところがデメリットかなと思いますがchromeしか使わない僕にとってはメリットしかないImmediate UI Modeの紹介でした。
+chromium系しか対応してないところがデメリットかなと思いますがchromeしか使わない僕にとってはメリットしかないImmediate UI Modeの紹介でした。
 
 ウェブサイトのコンバージョン率向上のためにも、ユーザのUX向上のためにも、ドパガキへのドーパミン供給のためにもすべてのウェブサイトが導入してくれるといいなと思います。
 
@@ -507,6 +489,4 @@ chromeしか対応してないところがデメリットかなと思います�
 - [Immediate UI mode for logins](https://developer.chrome.com/docs/identity/immediate-ui-mode)
 - [UX patterns for Immediate UI mode](https://developer.chrome.com/docs/identity/ux-quick-signins)
 - [Quick sign-ins with immediate UI mode](https://developer.chrome.com/docs/modern-web-guidance/guides/security/quick-sign-ins)
-- [w3c/webauthn: 最初の提案 #2228](https://github.com/w3c/webauthn/issues/2228)
-- [w3c/webauthn: 仕様のPR #2291](https://github.com/w3c/webauthn/pull/2291)
 - [SimpleWebAuthn: Support Immediate UI #780](https://github.com/MasterKale/SimpleWebAuthn/issues/780)
