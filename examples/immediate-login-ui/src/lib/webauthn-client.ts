@@ -54,12 +54,6 @@ type PasswordCredentialConstructor = new (data: {
 	password: string;
 }) => Credential;
 
-function isPasswordCredential(
-	credential: Credential | null,
-): credential is PasswordCredentialLike {
-	return credential?.type === "password";
-}
-
 export type SignInResult =
 	| { status: "signed-in"; email: string }
 	/** ブラウザが Immediate UI に対応していない */
@@ -184,14 +178,17 @@ export async function signInWithImmediateUi(): Promise<SignInResult> {
 		};
 		const credential = await navigator.credentials.get(options);
 
-		// 認証方法がパスキーかパスワードかで、検証先が変わる
-		if (credential instanceof PublicKeyCredential) {
-			return await verifyPasskeyLogin(challengeId, credential);
+		// 返ってきた認証情報の type で、検証先を分ける
+		switch (credential?.type) {
+			case "public-key":
+				return await verifyPasskeyLogin(challengeId, credential as PublicKeyCredential);
+			case "password": {
+				const { id, password } = credential as PasswordCredentialLike;
+				return await signInWithPassword(id, password);
+			}
+			default:
+				return { status: "not-allowed" };
 		}
-		if (isPasswordCredential(credential)) {
-			return await signInWithPassword(credential.id, credential.password);
-		}
-		return { status: "not-allowed" };
 	} catch (error) {
 		return toResult(error);
 	}
