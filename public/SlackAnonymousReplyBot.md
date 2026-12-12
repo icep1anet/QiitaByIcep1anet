@@ -12,6 +12,8 @@ id: 92c79830347163b56409
 organization_url_name: null
 slide: false
 ignorePublish: false
+posting_campaign_uuid: null
+agreed_posting_campaign_term: false
 ---
 # はじめに
 初めまして皆さん。icep1anetと申します。
